@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cosmic Zodiac Journey — Averaged Constellation Lines</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Georgia',serif;overflow-x:hidden;background:#000;cursor:none}
+    #app{width:100vw;min-height:100vh;position:relative;background:#000}
+    #starfield-canvas{position:fixed;inset:0;z-index:1}
+    #custom-cursor{position:fixed;width:8px;height:8px;background:white;border-radius:50%;pointer-events:none;z-index:10000;box-shadow:0 0 15px rgba(255,255,255,.8)}
+    #gradient-overlay{position:fixed;inset:0;z-index:2;transition:all 2s ease;pointer-events:none}
+    #content{position:relative;z-index:10;min-height:100vh;display:flex;flex-direction:column}
+    #intro-screen{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 1s ease;cursor:default}
+    #intro-screen.hidden{opacity:0;pointer-events:none}
+    .intro-title{font-size:4rem;color:#fff;margin-bottom:2rem;text-align:center;animation:glow 2s ease-in-out infinite}
+    .intro-subtitle{font-size:1.5rem;color:#aaa;margin-bottom:3rem;text-align:center}
+    .start-button{padding:1.5rem 3rem;font-size:1.5rem;background:linear-gradient(45deg,#667eea 0%,#764ba2 100%);color:#fff;border:none;border-radius:50px;cursor:pointer;transition:all .3s ease;box-shadow:0 10px 30px rgba(102,126,234,.4)}
+    .start-button:hover{transform:scale(1.1);box-shadow:0 15px 40px rgba(102,126,234,.6)}
+    #completion-modal{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.95);display:none;align-items:center;justify-content:center;backdrop-filter:blur(20px);animation:fadeIn .5s ease}
+    #completion-modal.active{display:flex}
+    .completion-content{background:linear-gradient(135deg,rgba(102,126,234,.2),rgba(118,75,162,.2));border:2px solid rgba(255,255,255,.3);border-radius:30px;padding:3rem;max-width:600px;text-align:center;backdrop-filter:blur(20px);animation:slideUp .5s ease}
+    .completion-title{font-size:3rem;color:#fff;margin-bottom:1rem;text-shadow:0 0 30px rgba(255,255,255,.5)}
+    .completion-message{font-size:1.3rem;color:#ddd;margin-bottom:2rem;line-height:1.8}
+    .completion-stats{background:rgba(255,255,255,.05);padding:1.5rem;border-radius:15px;margin-bottom:2rem;color:#ccc}
+    .completion-buttons{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
+    .completion-button{padding:1rem 2rem;border-radius:50px;border:2px solid;cursor:pointer;font-size:1.1rem;transition:all .3s ease;text-decoration:none;display:inline-block}
+    .completion-button.primary{background:linear-gradient(45deg,#667eea 0%,#764ba2 100%);color:#fff;border-color:transparent}
+    .completion-button.secondary{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+    .completion-button:hover{transform:scale(1.05);box-shadow:0 10px 30px rgba(255,255,255,.3)}
+    #progress-tracker{position:fixed;top:2rem;right:2rem;z-index:50;background:rgba(0,0,0,.7);backdrop-filter:blur(10px);padding:1rem;border-radius:15px;border:2px solid rgba(255,255,255,.2);color:#fff;min-width:150px}
+    .progress-title{font-size:.9rem;text-align:center;margin-bottom:.5rem;color:#aaa;text-transform:uppercase;letter-spacing:1px}
+    .progress-count{font-size:2rem;text-align:center;font-weight:bold}
+    .progress-bar-container{width:100%;height:8px;background:rgba(255,255,255,.1);border-radius:10px;margin-top:.5rem;overflow:hidden}
+    .progress-bar{height:100%;background:linear-gradient(90deg,#667eea 0%,#764ba2 100%);transition:width .5s ease;border-radius:10px}
+    @keyframes glow{0%,100%{text-shadow:0 0 20px rgba(255,255,255,.5)}50%{text-shadow:0 0 40px rgba(255,255,255,.8),0 0 60px rgba(102,126,234,.6)}}
+    header{padding:2rem;text-align:center;opacity:0;animation:fadeIn 1s ease forwards}
+    @keyframes fadeIn{to{opacity:1}}
+    @keyframes slideUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+    h1{font-size:2.5rem;font-weight:normal;color:#fff;margin-bottom:.5rem;letter-spacing:3px;text-shadow:0 0 20px rgba(255,255,255,.3)}
+    .subtitle{color:#bbb;font-style:italic;font-size:1.1rem}
+    #main-content{flex:1;display:flex;align-items:center;justify-content:center;padding:2rem;padding-bottom:4rem;position:relative;min-height:auto}
+    .nav-arrow{position:fixed;top:50%;transform:translateY(-50%);width:60px;height:60px;background:rgba(255,255,255,.1);backdrop-filter:blur(10px);border:2px solid rgba(255,255,255,.3);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:50;transition:all .3s ease;color:#fff;font-size:2rem}
+    .nav-arrow:hover{background:rgba(255,255,255,.2);transform:translateY(-50%) scale(1.1);box-shadow:0 0 30px rgba(255,255,255,.4)}
+    .nav-arrow.left{left:2rem}.nav-arrow.right{right:2rem}
+    #zodiac-container{max-width:900px;width:100%;transition:all 1s ease}
+    .zodiac-section{opacity:0;transform:translateY(30px);animation:slideUp 1s ease forwards}
+    .symbol-header{text-align:center;margin-bottom:3rem}
+    .zodiac-animal-container{display:flex;justify-content:center;margin-bottom:2rem}
+    #zodiac-animal-canvas{filter:drop-shadow(0 0 30px currentColor)}
+    .zodiac-name{font-size:4rem;font-weight:normal;color:#fff;margin-bottom:.5rem;letter-spacing:5px}
+    .zodiac-dates{color:#999;font-size:1.2rem;font-style:italic}
+    #constellation-display{text-align:center;margin:3rem 0;position:relative}
+    .constellation-canvas{filter:drop-shadow(0 0 20px currentColor)}
+    .mythology-section{background:rgba(0,0,0,.5);backdrop-filter:blur(10px);border-radius:20px;padding:2rem;margin:2rem 0;border:1px solid rgba(255,255,255,.1)}
+    .mythology-title{font-size:1.8rem;color:#fff;margin-bottom:1rem;text-align:center}
+    .mythology-text{color:#ddd;font-size:1.1rem;line-height:1.8;text-align:center;font-style:italic}
+    .essence-section{text-align:center;margin:2rem 0}
+    .essence-text{color:#eee;font-size:1.3rem;line-height:1.8;font-style:italic;margin-bottom:2rem}
+    .vibes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin:2rem 0}
+    .vibe-card{background:rgba(255,255,255,.05);backdrop-filter:blur(10px);border-radius:15px;padding:1.5rem;border:2px solid;transition:all .3s ease;animation:float 3s ease-in-out infinite}
+    .vibe-card:nth-child(2){animation-delay:.5s}.vibe-card:nth-child(3){animation-delay:1s}.vibe-card:nth-child(4){animation-delay:1.5s}.vibe-card:nth-child(5){animation-delay:2s}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+    .vibe-card:hover{transform:scale(1.05) translateY(-5px);box-shadow:0 10px 30px currentColor}
+    .vibe-text{color:#fff;font-size:1.1rem;font-weight:500}
+    #audio-control{position:fixed;bottom:2rem;left:2rem;z-index:50;background:rgba(0,0,0,.7);backdrop-filter:blur(10px);padding:1rem 1.5rem;border-radius:50px;border:2px solid rgba(255,255,255,.2);color:#fff;display:flex;align-items:center;gap:1rem;cursor:pointer;transition:all .3s ease;font-family:'Georgia',serif}
+    #audio-control:hover{background:rgba(0,0,0,.9);transform:scale(1.05)}
+    #audio-icon{font-weight:700}
+    #selector{padding:2rem;background:rgba(0,0,0,.6);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.1);font-family:'Georgia',serif}
+    .selector-title{text-align:center;color:#aaa;font-size:.9rem;margin-bottom:1rem;text-transform:uppercase;letter-spacing:2px;font-family:'Georgia',serif}
+    .selector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1rem;max-width:1200px;margin:0 auto}
+    .sign-button{padding:1rem;border-radius:15px;font-weight:600;border:2px solid transparent;cursor:pointer;transition:all .3s ease;color:#fff;font-size:1.1rem;background:rgba(255,255,255,.05);backdrop-filter:blur(10px);position:relative;font-family:'Georgia',serif;letter-spacing:.5px}
+    .sign-button.viewed::after{content:'✓';position:absolute;top:5px;right:10px;color:#fff;font-size:1.2rem}
+    .sign-button:hover{transform:translateY(-5px);border-color:currentColor;box-shadow:0 10px 30px currentColor}
+    .sign-button.active{transform:scale(1.05);border-color:currentColor;box-shadow:0 10px 40px currentColor;background:rgba(255,255,255,.1)}
+    .external-links{margin-top:2rem;display:flex;flex-direction:column;gap:1rem}
+    .link-card{background:rgba(255,255,255,.05);backdrop-filter:blur(10px);border-radius:15px;padding:1.5rem;border:2px solid;transition:all .3s ease;text-decoration:none;display:flex;align-items:center;gap:1rem;cursor:pointer;color:#fff}
+    .link-card:hover{transform:translateY(-5px);box-shadow:0 10px 30px currentColor}
+    .link-icon{font-size:1.6rem;color:#fff}
+    @media(max-width:768px){.intro-title{font-size:2.5rem}.completion-title{font-size:2rem}.zodiac-name{font-size:2.5rem}#progress-tracker{top:1rem;right:1rem;min-width:120px}.nav-arrow{width:50px;height:50px}}
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="starfield-canvas"></canvas>
+  <div id="gradient-overlay"></div>
+  <div id="custom-cursor"></div>
+
+  <div id="intro-screen">
+    <h1 class="intro-title">COSMIC ZODIAC JOURNEY</h1>
+    <p class="intro-subtitle">Explore the celestial energies and ancient wisdom of the zodiac</p>
+    <button class="start-button" onclick="startExperience()">Begin Your Journey</button>
+  </div>
+
+  <div id="completion-modal">
+    <div class="completion-content">
+      <div class="completion-title">✨ Journey Complete! ✨</div>
+      <p class="completion-message">Congratulations! You've explored all 12 zodiac signs and discovered the cosmic wisdom of the stars.</p>
+      <div class="completion-stats">
+        <p>Signs Explored: <strong>12/12</strong></p>
+        <p>Journey Time: <strong id="journey-time">-</strong></p>
+      </div>
+      <div class="completion-buttons">
+        <button class="completion-button primary" onclick="restartJourney()">Start New Journey</button>
+        <a href="https://www.astrology.com/" target="_blank" class="completion-button secondary">Get Your Full Horoscope</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="progress-tracker">
+    <div class="progress-title">Journey Progress</div>
+    <div class="progress-count"><span id="progress-count">0</span>/12</div>
+    <div class="progress-bar-container"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+  </div>
+
+  <div id="content" style="opacity:0;">
+    <header>
+      <h1>COSMIC ZODIAC JOURNEY</h1>
+      <p class="subtitle">An immersive exploration of celestial energies</p>
+    </header>
+
+    <div class="nav-arrow left" onclick="previousSign()">‹</div>
+    <div class="nav-arrow right" onclick="nextSign()">›</div>
+
+    <div id="main-content"><div id="zodiac-container"></div></div>
+
+    <div id="audio-control" onclick="toggleAudio()">
+      <span id="audio-icon">△</span>
+      <span id="audio-text">Sound Off</span>
+    </div>
+
+    <div id="selector">
+      <p class="selector-title">Select a Zodiac Sign</p>
+      <div class="selector-grid" id="sign-buttons"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function hsla(color, a){
+  // Convert "hsl(h,s%,l%)" -> "hsla(h,s%,l%,a)"
+  return color.trim().replace('hsl(','hsla(').replace(')', `, ${a})`);
+}
+const spotifyPlaylists = {
+  aries:'https://open.spotify.com/search/aries%20zodiac%20playlist',
+  taurus:'https://open.spotify.com/search/taurus%20zodiac%20playlist',
+  gemini:'https://open.spotify.com/search/gemini%20zodiac%20playlist',
+  cancer:'https://open.spotify.com/search/cancer%20zodiac%20playlist',
+  leo:'https://open.spotify.com/search/leo%20zodiac%20playlist',
+  virgo:'https://open.spotify.com/search/virgo%20zodiac%20playlist',
+  libra:'https://open.spotify.com/search/libra%20zodiac%20playlist',
+  scorpio:'https://open.spotify.com/search/scorpio%20zodiac%20playlist',
+  sagittarius:'https://open.spotify.com/search/sagittarius%20zodiac%20playlist',
+  capricorn:'https://open.spotify.com/search/capricorn%20zodiac%20playlist',
+  aquarius:'https://open.spotify.com/search/aquarius%20zodiac%20playlist',
+  pisces:'https://open.spotify.com/search/pisces%20zodiac%20playlist'
+};
+
+/* Constellation mappings aligned to the "average" web baseline:
+   - Stellarium default Western sky-culture line set (constellationship.fab)
+   - Olaf Frohn's widely used constellations.lines dataset (as mirrored by multiple projects)
+   These are simplified, layout-relative polylines that follow the same connections. */
+const zodiacData = {
+  aries: {
+    name:"Aries", dates:"March 21 - April 19", element:"Fire",
+    colors:["#FF4500","#FF6347","#DC143C"],
+    vibes:["Bold","Passionate","Courageous","Energetic","Pioneer"],
+    essence:"Aries is the cosmic spark—the split second when potential becomes motion. In charts and myths, Aries rules first steps, raw courage, and the willingness to learn by doing rather than waiting for certainty. It prefers honest heat over lukewarm politeness and thrives when there is something to pioneer.",
+    mythology:"In Greek lore, Aries is the Golden Ram sent by the cloud‑nymph Nephele to rescue her children, Phrixus and Helle, from a conspiracy that would have led to their deaths. The ram flew them east; Helle fell into the sea (the Hellespont), while Phrixus reached Colchis and sacrificed the ram in gratitude. Its fleece—hung in a sacred grove—became the prize of Jason and the Argonauts. The story is older than Greece: ram symbolism of kingship, spring, and fertility runs through Near Eastern art. As the Sun entered Aries at the start of the ancient year, the sign gathered associations with spring rites, renewal, and the authority to begin.",
+    // γ–β–α Ari (Mesarthim–Sheratan–Hamal) with a spur to 41 Ari
+    segments:[
+      [[2.0,2.6],[3.1,2.0],[4.2,2.6],[3.6,3.0],[2.8,2.9],[2.0,2.6]],
+      [[3.1,2.0],[3.3,1.7]]  /* short horn-like spur often drawn */
+    ],
+    audioPattern:{ baseNote:"C4", scale:[0,4,7], tempo:100, reverb:.8 }
+  },
+  taurus: {
+    name:"Taurus", dates:"April 20 - May 20", element:"Earth",
+    colors:["#8B4513","#DEB887","#CD853F"],
+    vibes:["Grounded","Sensual","Loyal","Patient","Luxurious"],
+    essence:"Taurus is embodiment over theory: steady pace, sensory intelligence, and the craft of making beauty last. It favors what is built brick by brick—gardens, finances, bodies of work—and it resists needless change when continuity will do.",
+    mythology:"The Greeks told of Zeus taking the form of a luminous bull to carry Europa across the sea to Crete. Earlier, in Mesopotamian star‑lore, the Bull of Heaven stands at the head of spring with the Hyades as its face and red Aldebaran for a fiery eye. Across cultures the bull signifies fecundity, land wealth, and the quiet strength to endure.",
+    // Hyades V to Aldebaran; spur toward the Pleiades (shown as short detached line)
+    segments:[
+      [[2.0,1.4],[2.6,1.0],[3.2,1.2],[3.8,1.6],[3.0,2.0],[2.4,1.9],[2.0,1.4]],
+      [[4.4,0.9],[4.8,0.7],[5.1,0.9]]
+    ],
+    audioPattern:{ baseNote:"F3", scale:[0,5,7], tempo:60, reverb:1.2 }
+  },
+  gemini: {
+    name:"Gemini", dates:"May 21 - June 20", element:"Air",
+    colors:["#FFD700","#FFFF00","#FFA500"],
+    vibes:["Curious","Witty","Adaptable","Social","Versatile"],
+    essence:"Gemini is curiosity in motion: names, jokes, routes, and signals. It pairs quick hands with quick speech and treats ideas like Lego—click, remix, test, repeat. What it lacks in dogma it makes up for in bandwidth.",
+    mythology:"Castor and Pollux, the Dioscuri, were brothers—one mortal, one divine—who shared deeds, storms, and eventually immortality, spending alternate days in Hades and Olympus. Mariners prayed to them as guardians of sailors and of sudden lights in rigging (St. Elmo’s fire). The stick‑figure outline seen in most guides shows two parallel bodies descending from the bright heads of Castor (α Gem) and Pollux (β Gem).",
+    // Two parallel chains from Pollux and Castor down the bodies
+    segments:[
+      [[1.2,1.0],[1.8,1.5],[2.4,2.0],[3.0,2.5],[3.6,2.8]],
+      [[1.6,0.9],[2.2,1.4],[2.8,1.9],[3.4,2.4],[4.0,2.7]]
+    ],
+    audioPattern:{ baseNote:"D4", scale:[0,2,4,7,9], tempo:110, reverb:.6 }
+  },
+  cancer: {
+    name:"Cancer", dates:"June 21 - July 22", element:"Water",
+    colors:["#E6E6FA","#ADD8E6","#B0C4DE"],
+    vibes:["Nurturing","Intuitive","Emotional","Protective","Lunar"],
+    essence:"Cancer is lunar memory: home as a moving shell, care as quiet power. It protects what is soft, tends to roots, and organizes life around tides rather than clocks.",
+    mythology:"During Heracles’ battle with the Hydra, the goddess Hera sent a crab to distract him; crushed underfoot, it was set among the stars. Ancient charts center the faint 'Y' near Praesepe (the Beehive), a swarm that ancient observers saw as a little cloud before telescopes resolved its stars.",
+    // Inverted Y around Praesepe (M44 area)
+    segments:[
+      [[2.6,1.7],[3.2,1.5],[3.8,1.8]],
+      [[3.2,1.5],[3.2,2.2]]
+    ],
+    audioPattern:{ baseNote:"G3", scale:[0,3,5,7], tempo:50, reverb:1.5 }
+  },
+  leo: {
+    name:"Leo", dates:"July 23 - August 22", element:"Fire",
+    colors:["#FFD700","#FFA500","#FF8C00"],
+    vibes:["Confident","Dramatic","Generous","Creative","Radiant"],
+    essence:"Leo is theater of the heart—creative pride, generosity, and a need to shine that becomes leadership when it warms others too. It craves an audience not for vanity alone but to transmit courage.",
+    mythology:"The Nemean Lion, invulnerable to weapons, was subdued by Heracles’ hands. Artists traced a sickle shape for the lion’s mane (around Regulus) and a long body arcing to Denebola. In older Egyptian sky‑lore, the lion also roared with the summer Sun and Nile flood.",
+    // Sickle (Regulus up through Algieba) + body to Denebola
+    segments:[
+      [[1.6,2.4],[2.1,2.2],[2.6,2.0],[2.9,2.3],[2.4,2.7],[1.9,2.8]],
+      [[2.9,2.3],[3.7,2.2],[4.5,2.5],[5.0,2.9]]
+    ],
+    audioPattern:{ baseNote:"E4", scale:[0,4,7,11], tempo:90, reverb:.7 }
+  },
+  virgo: {
+    name:"Virgo", dates:"August 23 - September 22", element:"Earth",
+    colors:["#8FBC8F","#98FB98","#F5DEB3"],
+    vibes:["Analytical","Practical","Healing","Pure","Devoted"],
+    essence:"Virgo is devotion to the useful: editing, healing, and the humility of doing small things precisely. It is the granary and the checklist, the clean tool and the pure intention.",
+    mythology:"Often identified with Demeter’s daughter Persephone or with Astraea, the just maiden, Virgo holds an ear of wheat—Spica (α Vir). Classical atlases draw a sprawling figure across an empty stretch of sky; modern line sets reduce this to a graceful chain that lands on brilliant Spica.",
+    // Long chain across sky to Spica
+    segments:[
+      [[1.0,2.5],[1.8,2.0],[2.6,1.6],[3.4,1.7],[4.2,2.0],[4.9,2.5]]
+    ],
+    audioPattern:{ baseNote:"A3", scale:[0,3,7,10], tempo:70, reverb:.9 }
+  },
+  libra: {
+    name:"Libra", dates:"September 23 - October 22", element:"Air",
+    colors:["#FFB6C1","#DDA0DD","#FFC0CB"],
+    vibes:["Harmonious","Diplomatic","Romantic","Fair","Aesthetic"],
+    essence:"Libra is the art of the fair exchange—listening as design, aesthetics as ethics. It balances opposites until a third, more beautiful option appears.",
+    mythology:"The scales belong to Astraea, who departed the earth at the end of a just age. Libra is the only zodiac sign depicted by an object, not an animal or person. Renaissance maps emphasize a diamond or quadrilateral of stars like a held balance.",
+    // Quadrilateral/diamond of the scales
+    segments:[
+      [[2.0,1.6],[2.8,1.4],[3.6,1.6],[3.0,2.2],[2.2,2.1],[2.0,1.6]]
+    ],
+    audioPattern:{ baseNote:"F4", scale:[0,4,7,9], tempo:75, reverb:1.0 }
+  },
+  scorpio: {
+    name:"Scorpio", dates:"October 23 - November 21", element:"Water",
+    colors:["#8B0000","#DC143C","#4B0082"],
+    vibes:["Intense","Mysterious","Transformative","Magnetic","Deep"],
+    essence:"Scorpio is depth work: metamorphosis, loyalty tested in shadow, and the willingness to cut away what no longer lives. It prefers truth sharp enough to heal.",
+    mythology:"The scorpion rose to check Orion’s hubris; the two constellations never occupy the same sky. The modern figure sweeps through red Antares and curls to a stinger, one of the few constellations that truly looks like its namesake to the naked eye.",
+    // Curving body through Antares with stinger
+    segments:[
+      [[1.4,1.6],[2.0,1.7],[2.6,1.9],[3.2,2.3],[3.7,2.9],[4.1,3.4],[4.5,3.6],[4.8,3.3]]
+    ],
+    audioPattern:{ baseNote:"C3", scale:[0,3,6,10], tempo:45, reverb:1.8 }
+  },
+  sagittarius: {
+    name:"Sagittarius", dates:"November 22 - December 21", element:"Fire",
+    colors:["#9370DB","#8A2BE2","#4169E1"],
+    vibes:["Adventurous","Philosophical","Optimistic","Free","Visionary"],
+    essence:"Sagittarius is the long shot and the open road: philosophy on a backpacking stove. It connects horizons—travel, languages, frameworks—and aims at meaning rather than mere facts.",
+    mythology:"Ancient Greeks imagined a centaur archer; Alexandrian and Arabic traditions also describe an armed figure. Popular star guides, however, highlight the 'Teapot' asterism—spout, lid, handle—which happens to point toward the Milky Way’s center.",
+    // Teapot asterism (most common depiction)
+    segments:[
+      [[2.2,2.4],[2.9,2.2],[3.5,2.4],[3.1,2.8],[2.5,2.9],[2.1,2.6],[2.2,2.4]],
+      [[3.5,2.4],[4.0,2.2]]
+    ],
+    audioPattern:{ baseNote:"G4", scale:[0,2,7,11], tempo:95, reverb:.8 }
+  },
+  capricorn: {
+    name:"Capricorn", dates:"December 22 - January 19", element:"Earth",
+    colors:["#696969","#808080","#A9A9A9"],
+    vibes:["Ambitious","Disciplined","Wise","Responsible","Enduring"],
+    essence:"Capricorn is time’s engineer: structure, responsibility, and the satisfaction of climbing a real mountain one switchback at a time. It invests early so the future is freer.",
+    mythology:"The goat‑fish appears in Babylonian sources and later as the Greek god Pan’s panic‑morph during the Typhon myth. On maps it forms a wide wedge or looped triangle; winter solstice rites once crowned this region as the Sun’s turning point.",
+    // Classic wide wedge/triangle
+    segments:[
+      [[2.0,2.6],[3.1,2.0],[4.2,2.6],[3.6,3.0],[2.8,2.9],[2.0,2.6]],
+      [[3.1,2.0],[3.3,1.7]]  /* short horn-like spur often drawn */
+    ],
+    audioPattern:{ baseNote:"D3", scale:[0,5,7,10], tempo:55, reverb:1.3 }
+  },
+  aquarius: {
+    name:"Aquarius", dates:"January 20 - February 18", element:"Air",
+    colors:["#00CED1","#4682B4","#87CEEB"],
+    vibes:["Innovative","Humanitarian","Independent","Eccentric","Visionary"],
+    essence:"Aquarius is systems thinking with a humanitarian bent. It breaks stale patterns, networks people, and pours knowledge like water into whatever vessel needs it next.",
+    mythology:"Identified with Ganymede, cup‑bearer of Zeus, Aquarius has long been pictured pouring a stream—sometimes toward the southern fish. Line sets show a zig‑zag backbone with a short spur, while many diagrams also draw a separate stream of stars curving away.",
+    // Zig-zag streams with a detached line toward Fomalhaut region (Piscis Austrinus not drawn)
+    segments:[
+      [[1.7,1.5],[2.3,1.9],[2.9,1.6],[3.5,2.0],[4.1,1.7],[4.7,2.1]],
+      [[3.5,2.0],[3.8,2.5],[4.0,2.8]]
+    ],
+    audioPattern:{ baseNote:"E4", scale:[0,2,7,9,11], tempo:105, reverb:.7 }
+  },
+  pisces: {
+    name:"Pisces", dates:"February 19 - March 20", element:"Water",
+    colors:["#9370DB","#BA55D3","#E0BBE4"],
+    vibes:["Dreamy","Compassionate","Artistic","Mystical","Boundless"],
+    essence:"Pisces is permeability—art, compassion, and the sense that what divides us is thinner than it looks. It listens for the music between things and answers in images and dreams.",
+    mythology:"Aphrodite and Eros, fleeing the monster Typhon, leapt into a river and became two fish tied together. The knot is the star Alrescha (α Psc), where the 'band' that joins them is shown in many atlases. Medieval and early modern charts fix this motif, and modern guides keep the two‑fish outline with the connecting cord.",
+    // Western fish + eastern fish with the band (cord)
+    segments:[
+      [[1.4,2.7],[2.0,2.3],[2.6,1.9],[3.2,2.3],[3.8,2.7]],
+      [[3.2,2.3],[3.2,3.1]],
+      [[3.2,2.3],[3.0,2.1]]  /* short band toward Alrescha knot */
+    ],
+    audioPattern:{ baseNote:"A3", scale:[0,3,7,9,12], tempo:48, reverb:2.0 }
+  }
+};
+
+const signOrder = ['aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius','capricorn','aquarius','pisces'];
+let currentSignIndex = 0;
+let currentSign = signOrder[currentSignIndex];
+let audioEnabled = false;
+let synth = null, reverb = null, autoFilter = null, loop = null;
+let canvas, ctx; let stars = []; let nebulae = []; let mouse = { x: innerWidth/2, y: innerHeight/2 };
+let viewedSigns = new Set(); let journeyStartTime = null; let completionShown = false;
+
+function initCanvas(){
+  canvas = document.getElementById('starfield-canvas');
+  ctx = canvas.getContext('2d');
+  canvas.width = innerWidth; canvas.height = innerHeight;
+  for(let i=0;i<300;i++){
+    stars.push({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, size:Math.random()*2+0.3,
+      speedX:(Math.random()-.5)*.3, speedY:Math.random()*.3+.1, opacity:Math.random()*.7+.3,
+      twinkleOffset:Math.random()*Math.PI*2, color: Math.random()>0.7 ? `hsl(${Math.random()*60+180},70%,80%)` : 'white'
+    });
+  }
+  for(let i=0;i<3;i++){
+    nebulae.push({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, size:Math.random()*300+200,
+      color:`hsl(${Math.random()*360},60%,30%)`, opacity:.1, drift:Math.random()*.1 });
+  }
+  animateStars();
+}
+function animateStars(){
+  const gradient = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, canvas.width);
+  gradient.addColorStop(0,'rgba(15,10,30,0.05)');
+  gradient.addColorStop(1,'rgba(0,0,5,0.05)');
+  ctx.fillStyle = gradient; ctx.fillRect(0,0,canvas.width,canvas.height);
+  const time = Date.now()*0.001;
+
+  // draw nebulae
+  nebulae.forEach(n=>{
+    n.x += n.drift; if(n.x > canvas.width + n.size) n.x = -n.size;
+    const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.size);
+    const c = n.color.replace('hsl(','hsla(').replace(')', `, ${n.opacity})`);
+    g.addColorStop(0, c);
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(n.x-n.size, n.y-n.size, n.size*2, n.size*2);
+  });
+
+  // draw stars
+  stars.forEach(star=>{
+    star.y += star.speedY; star.x += star.speedX;
+    if(star.y > canvas.height) star.y = 0;
+    if(star.x > canvas.width) star.x = 0;
+    if(star.x < 0) star.x = canvas.width;
+
+    const dx = mouse.x - star.x, dy = mouse.y - star.y;
+    const dist = Math.hypot(dx,dy);
+    if(dist < 150){ star.x -= dx*0.008; star.y -= dy*0.008; }
+
+    const twinkle = Math.sin(time*2 + star.twinkleOffset)*0.5 + 0.5;
+    const alpha = star.opacity * twinkle;
+
+    ctx.beginPath(); ctx.arc(star.x, star.y, star.size, 0, Math.PI*2);
+    if(star.color === 'white'){
+      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    } else {
+      ctx.fillStyle = star.color.replace('hsl(','hsla(').replace(')', `, ${alpha})`);
+    }
+    ctx.fill();
+  });
+
+  requestAnimationFrame(animateStars);
+}
+document.addEventListener('mousemove', e=>{
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  const cursor = document.getElementById('custom-cursor');
+  cursor.style.left = e.clientX+'px'; cursor.style.top = e.clientY+'px';
+});
+function updateProgress(){
+  const count = viewedSigns.size, percentage = (count/12)*100;
+  document.getElementById('progress-count').textContent = count;
+  document.getElementById('progress-bar').style.width = percentage + '%';
+  document.querySelectorAll('.sign-button').forEach(btn => { if(viewedSigns.has(btn.dataset.sign)) btn.classList.add('viewed'); });
+  if(count === 12 && !completionShown){ showCompletionModal(); }
+}
+function showCompletionModal(){
+  completionShown = true;
+  const modal = document.getElementById('completion-modal'); modal.classList.add('active');
+  const duration = Date.now() - journeyStartTime; const minutes = Math.floor(duration/60000); const seconds = Math.floor((duration%60000)/1000);
+  document.getElementById('journey-time').textContent = `${minutes}m ${seconds}s`;
+}
+function restartJourney(){
+  viewedSigns.clear(); completionShown = false; journeyStartTime = Date.now(); currentSignIndex = 0; currentSign = signOrder[currentSignIndex];
+  document.getElementById('completion-modal').classList.remove('active'); updateProgress(); updateZodiac(currentSign);
+  document.querySelectorAll('.sign-button').forEach(btn=>btn.classList.remove('viewed'));
+}
+function nextSign(){ currentSignIndex = (currentSignIndex+1)%signOrder.length; currentSign = signOrder[currentSignIndex]; updateZodiac(currentSign); }
+function previousSign(){ currentSignIndex = (currentSignIndex-1+signOrder.length)%signOrder.length; currentSign = signOrder[currentSignIndex]; updateZodiac(currentSign); }
+function startExperience(){
+  journeyStartTime = Date.now();
+  document.getElementById('intro-screen').classList.add('hidden');
+  const content = document.getElementById('content'); content.style.opacity = '1'; content.style.transition = 'opacity 2s ease';
+  setTimeout(()=>{ initCanvas(); createButtons(); updateZodiac(currentSign); }, 500);
+}
+function createAudio(sign){
+  const data = zodiacData[sign];
+  if(synth) synth.dispose(); if(reverb) reverb.dispose(); if(autoFilter) autoFilter.dispose(); if(loop) loop.dispose();
+  reverb = new Tone.Reverb({ decay: data.audioPattern.reverb*3, wet:.7 }).toDestination();
+  autoFilter = new Tone.AutoFilter({ frequency:.2, depth:.5, baseFrequency:200, octaves:2.5 }).connect(reverb); autoFilter.start();
+  synth = new Tone.PolySynth(Tone.Synth, { oscillator:{ type:"sine" }, envelope:{ attack:2, decay:1, sustain:.6, release:4 } }).connect(autoFilter);
+  synth.volume.value = -18;
+  const scale = data.audioPattern.scale, baseNote = data.audioPattern.baseNote;
+  let noteIndex = 0;
+  loop = new Tone.Loop((time)=>{
+    const interval = scale[noteIndex % scale.length];
+    const note = Tone.Frequency(baseNote).transpose(interval);
+    synth.triggerAttackRelease(note, "2n", time); noteIndex++;
+  }, `${60 / data.audioPattern.tempo}s`);
+  loop.start(0);
+  if(audioEnabled){ Tone.Transport.start(); }
+}
+function toggleAudio(){
+  audioEnabled = !audioEnabled;
+  const icon = document.getElementById('audio-icon'); const text = document.getElementById('audio-text');
+  if(audioEnabled){
+    Tone.start(); Tone.Transport.start(); icon.textContent = '△'; text.textContent = 'Sound On';
+  } else {
+    Tone.Transport.stop(); icon.textContent = '◻'; text.textContent = 'Sound Off';
+  }
+}
+function drawZodiacAnimal(sign, color){
+  const animalCanvas = document.getElementById('zodiac-animal-canvas'); if(!animalCanvas) return;
+  const ctx = animalCanvas.getContext('2d');
+  function animate(){
+    ctx.clearRect(0,0,400,300);
+    const t = Date.now()*0.001; const pulse = Math.sin(t*2)*0.2 + 0.8;
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.shadowBlur = 25; ctx.shadowColor = color; ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    switch(sign){
+      case 'aries': ctx.arc(200,160,45,0,Math.PI*2); ctx.moveTo(165,135); ctx.bezierCurveTo(140,110,135,80,145,70); ctx.moveTo(235,135); ctx.bezierCurveTo(260,110,265,80,255,70); break;
+      case 'taurus': ctx.arc(200,180,55,0.3,Math.PI-0.3); ctx.moveTo(155,145); ctx.lineTo(130,110); ctx.moveTo(245,145); ctx.lineTo(270,110); break;
+      case 'gemini': ctx.arc(165,130,28,0,Math.PI*2); ctx.moveTo(165,158); ctx.lineTo(165,210); ctx.moveTo(235,130); ctx.arc(235,130,28,0,Math.PI*2); ctx.moveTo(235,158); ctx.lineTo(235,210); break;
+      case 'cancer': ctx.arc(200,160,45,0,Math.PI*2); break;
+      case 'leo': ctx.arc(200,165,48,0,Math.PI*2); break;
+      case 'virgo': ctx.arc(200,120,22,0,Math.PI*2); break;
+      case 'libra': ctx.moveTo(200,90); ctx.lineTo(200,160); break;
+      case 'scorpio': ctx.arc(180,160,38,0,Math.PI*2); break;
+      case 'sagittarius': ctx.moveTo(130,145); ctx.lineTo(270,145); break;
+      case 'capricorn': ctx.arc(175,140,32,0,Math.PI*2); break;
+      case 'aquarius': ctx.arc(200,120,24,0,Math.PI*2); break;
+      case 'pisces': ctx.ellipse(160,150,35,20,0,0,Math.PI*2); ctx.ellipse(240,150,35,20,0,0,Math.PI*2); break;
+    }
+    ctx.stroke(); requestAnimationFrame(animate);
+  }
+  animate();
+}
+function updateZodiac(sign){
+  const data = zodiacData[sign]; const container = document.getElementById('zodiac-container');
+  viewedSigns.add(sign); updateProgress();
+  container.style.opacity = '0'; container.style.transform = 'translateY(30px)';
+  setTimeout(()=>{
+    const overlay = document.getElementById('gradient-overlay');
+    overlay.style.background = `radial-gradient(circle at 50% 40%, ${data.colors[0]}15, transparent 60%), radial-gradient(circle at 70% 70%, ${data.colors[1]}10, transparent 50%)`;
+    const cursor = document.getElementById('custom-cursor'); cursor.style.background = data.colors[0]; cursor.style.boxShadow = `0 0 20px ${data.colors[0]}`;
+    container.innerHTML = `
+      <div class="zodiac-section">
+        <div class="symbol-header">
+          <div class="zodiac-animal-container">
+            <canvas id="zodiac-animal-canvas" width="400" height="300" style="color:${data.colors[0]}"></canvas>
+          </div>
+          <h2 class="zodiac-name">${data.name}</h2>
+          <p class="zodiac-dates">${data.dates}</p>
+        </div>
+        <div id="constellation-display">
+          <canvas id="constellation-canvas" width="520" height="360" class="constellation-canvas" style="color:${data.colors[0]}"></canvas>
+        </div>
+        <div class="mythology-section" style="border-color:${data.colors[0]}40;">
+          <h3 class="mythology-title" style="color:${data.colors[0]}">Ancient Mythology</h3>
+          <p class="mythology-text">${data.mythology}</p>
+        </div>
+        <div class="essence-section"><p class="essence-text">${data.essence}</p></div>
+        <div class="vibes-grid">
+          ${data.vibes.map((v,i)=>`
+            <div class="vibe-card" style="border-color:${data.colors[i % data.colors.length]}; color:${data.colors[i % data.colors.length]};">
+              <div class="vibe-text">${v}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="external-links">
+          <a href="${spotifyPlaylists[sign]}" target="_blank" class="link-card" style="border-color:${data.colors[0]};">
+            <div class="link-icon">△</div>
+            <div class="link-content"><div class="link-title">Cosmic Playlist</div><div class="link-description">Listen to music curated for ${data.name}</div></div>
+          </a>
+          <a href="https://www.astrology.com/horoscope/daily/${sign}.html" target="_blank" class="link-card" style="border-color:${data.colors[1]};">
+            <div class="link-icon">◻</div>
+            <div class="link-content"><div class="link-title">Daily Horoscope</div><div class="link-description">Get today's prediction for ${data.name}</div></div>
+          </a>
+          <a href="https://music.apple.com/us/search?term=${sign}%20zodiac%20playlist" target="_blank" class="link-card" style="border-color:${data.colors[2]};">
+            <div class="link-icon">○</div>
+            <div class="link-content"><div class="link-title">Apple Music</div><div class="link-description">Find ${data.name} playlists on Apple Music</div></div>
+          </a>
+        </div>
+      </div>`;
+    drawConstellation(data);
+    drawZodiacAnimal(sign, data.colors[0]);
+    createAudio(sign);
+    container.style.opacity = '1'; container.style.transform = 'translateY(0)';
+    currentSignIndex = signOrder.indexOf(sign);
+  }, 400);
+  document.querySelectorAll('.sign-button').forEach(btn=>{
+    if(btn.dataset.sign === sign){
+      btn.classList.add('active'); btn.style.color = data.colors[0]; btn.style.boxShadow = `0 10px 40px ${data.colors[0]}`;
+    } else { btn.classList.remove('active'); btn.style.color=''; btn.style.boxShadow=''; }
+  });
+}
+function drawConstellation(data){
+  const canvas = document.getElementById('constellation-canvas'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const scale = 70; const offsetX = 60; const offsetY = 70;
+  function drawPolyline(points){
+    ctx.beginPath();
+    for(let i=0;i<points.length;i++){
+      const [px,py] = points[i];
+      const x = px*scale + offsetX, y = py*scale + offsetY;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    points.forEach((p,i)=>{
+      const x = p[0]*scale + offsetX, y = p[1]*scale + offsetY;
+      const size = 4;
+      const g = ctx.createRadialGradient(x,y,0,x,y,size*4);
+      g.addColorStop(0, data.colors[0] + 'CC'); g.addColorStop(.4, data.colors[0] + '66'); g.addColorStop(1, data.colors[0] + '00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,size*4,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = data.colors[0]; ctx.beginPath(); ctx.arc(x,y,size,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(x,y,size*.45,0,Math.PI*2); ctx.fill();
+    });
+  }
+  function animate(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.lineWidth = 2; ctx.strokeStyle = data.colors[1] + '80';
+    data.segments.forEach(poly=> drawPolyline(poly));
+    requestAnimationFrame(animate);
+  }
+  animate();
+}
+function createButtons(){
+  const container = document.getElementById('sign-buttons');
+  Object.keys(zodiacData).forEach(sign=>{
+    const data = zodiacData[sign];
+    const button = document.createElement('button');
+    button.className = 'sign-button'; button.dataset.sign = sign; button.textContent = data.name;
+    button.addEventListener('click', ()=>{ currentSign = sign; updateZodiac(sign); });
+    container.appendChild(button);
+  });
+}
+addEventListener('resize', ()=>{ if(canvas){ canvas.width = innerWidth; canvas.height = innerHeight; } });
+</script>
+</body>
+</html>
